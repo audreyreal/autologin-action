@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 """Entry point for the NationStates autologin GitHub Action.
 
 This script sequentially logs into a list of nations to prevent deletion
@@ -49,6 +51,7 @@ async def ping_nation(client: httpx.AsyncClient, nation: str, password: str) -> 
             params=params,
             headers=headers,
         )
+        response.raise_for_status()
     except httpx.HTTPStatusError as err:
         if err.response.status_code == 403:
             print(f"Authentication failed for {nation} (Check password).")
@@ -61,7 +64,7 @@ async def ping_nation(client: httpx.AsyncClient, nation: str, password: str) -> 
         await rate_limit(response.headers)
 
 
-async def process_nations() -> bool:
+async def process_nations() -> int:
     """Loads environment variables and processes each nation.
 
     Returns:
@@ -70,17 +73,17 @@ async def process_nations() -> bool:
     default_password = os.environ.get("PASSWORD")
     if not default_password:
         print("Error: PASSWORD environment variable not set.")
-        return False
+        return 1
 
     nations_list = os.environ.get("NATIONS")
     if not nations_list:
         print("Error: NATIONS environment variable not set.")
-        return False
+        return 1
 
     main_nation = os.environ.get("MAIN_NATION")
     if not main_nation:
         print("Error: MAIN_NATION environment variable not set.")
-        return False
+        return 1
 
     user_agent = f"Autologin Github Action/1.0.0 (by: Sweeze; in use by {main_nation})"
 
@@ -101,7 +104,7 @@ async def process_nations() -> bool:
             else:
                 await ping_nation(client, line, default_password)
 
-    return True
+    return 0
 
 
 def main() -> None:
