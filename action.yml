@@ -1,0 +1,36 @@
+name: 'NationStates Autologin Action'
+description: 'A GitHub Action to automate NationStates logins and prevent nation deletion.'
+author: 'Sweeze'
+branding:
+  icon: 'log-in'
+  color: 'red'
+
+inputs:
+  password:
+    description: 'The default password to use for login attempt.'
+    required: true
+  nations:
+    description: 'A newline-separated list of nation names. Use "nation_name,custom_password" for nations with unique passwords.'
+    required: true
+  main_nation:
+    description: 'The name of your main nation (used in the User-Agent header as per NationStates API rules).'
+    required: true
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up uv
+      uses: astral-sh/setup-uv@v5
+      with:
+        python-version: "3.14"
+        enable-cache: true
+
+    - name: Authenticate and Login
+      shell: bash
+      env:
+        PASSWORD: ${{ inputs.password }}
+        NATIONS: ${{ inputs.nations }}
+        MAIN_NATION: ${{ inputs.main_nation }}
+      run: |
+        cd ${{ github.action_path }}
+        uv run src/main.py
