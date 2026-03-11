@@ -68,7 +68,7 @@ async def process_nations() -> int:
     """Loads environment variables and processes each nation.
 
     Returns:
-        True if successful, False otherwise.
+        0 if successful, 1 otherwise.
     """
     default_password = os.environ.get("PASSWORD")
     if not default_password:
