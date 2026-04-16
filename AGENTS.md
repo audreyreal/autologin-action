@@ -53,47 +53,29 @@ python_version = "3.12"
 
 ---
 
-## HTTP Clients
+## HTTP Clients & Sync Conventions
 
-- Use **`httpx`** (async) for all HTTP requests. Do not use `requests` or `urllib`.
-- All HTTP calls must be made with `httpx.AsyncClient` inside an `async with` block to ensure proper connection cleanup.
-- Set explicit `timeout` values — never rely on the default.
-- Reuse a single `AsyncClient` instance per logical scope (e.g., per service class or request lifecycle) rather than creating one per call.
+- Use **`urllib.request`** (sync) for all HTTP requests to avoid external dependencies. Do not use `httpx` or `requests`.
+- Set explicit `timeout` values using the `timeout` parameter in `urlopen` — never rely on the default.
+- Build URLs using `urllib.parse`.
+- All operations should be implemented synchronously for simplicity, as we avoid external async dependencies.
+- Maintain strong type definitions around all standard library API usage.
 
 ```python
 from __future__ import annotations
 
-import httpx
+import json
+import urllib.request
+import urllib.error
 
 
-async def fetch_data(url: str) -> dict[str, object]:
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        response = await client.get(url)
-        response.raise_for_status()
-        return response.json()  # type: ignore[no-any-return]
-```
-
----
-
-## Async Conventions
-
-- All I/O-bound operations must be **`async`**. Do not use blocking I/O in async contexts.
-- Use **`asyncio`** as the event loop. Do not introduce `trio` or `anyio` without discussion.
-- Entry points should use `asyncio.run()`.
-- Prefer `asyncio.TaskGroup` (Python 3.11+) over `asyncio.gather` for structured concurrency.
-
-```python
-import asyncio
-
-
-async def main() -> None:
-    async with asyncio.TaskGroup() as tg:
-        tg.create_task(task_one())
-        tg.create_task(task_two())
-
-
-if __name__ == "__main__":
-    asyncio.run(main())
+def fetch_data(url: str) -> dict[str, object]:
+    req = urllib.request.Request(url, headers={"User-Agent": "MyBot/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=10.0) as response:
+            return json.loads(response.read())  # type: ignore[no-any-return]
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"HTTP error: {e.code}") from e
 ```
 
 ---
@@ -196,8 +178,7 @@ project/
 |------|---------|
 | `uv` | Package manager, venv, script runner |
 | `mypy --strict` | Static type checking |
-| `httpx` (async) | All HTTP requests |
-| `pytest` + `pytest-asyncio` | Testing (including async tests) |
+| `pytest` | Testing |
 | `ruff` | Linting and formatting |
 
 ---

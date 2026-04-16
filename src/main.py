@@ -1,19 +1,23 @@
-from __future__ import annotations
-
 """Entry point for the NationStates autologin GitHub Action.
 
 This script sequentially logs into a list of nations to prevent deletion
 due to inactivity, checking the API rate limits appropriately.
 """
-import asyncio
+import email.message 
+# this looks weird but i guess it's the proper type?
+# mypy says that urllib.request.urlopen returns an HTTPResponse object
+# which has a headers attribute that is an email.message.Message object
+# so this is correct
 import os
 import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from random import shuffle
 
-import httpx
 
-
-async def rate_limit(headers: httpx.Headers) -> None:
+def rate_limit(headers: email.message.Message) -> None:
     """Pause execution based on NationStates API rate limit headers.
 
     Calculates the required delay to avoid hitting rate limits by spreading
@@ -28,43 +32,41 @@ async def rate_limit(headers: httpx.Headers) -> None:
     if (retry_after := headers.get("Retry-After")) is not None:
         seconds_to_wait = float(retry_after)
         print(f"Retry-After encountered, waiting {seconds_to_wait} seconds...")
-        await asyncio.sleep(seconds_to_wait)
+        time.sleep(seconds_to_wait)
     elif requests_left < 5:
         seconds_to_wait = float(seconds_until_reset / requests_left)
-        await asyncio.sleep(seconds_to_wait)
+        time.sleep(seconds_to_wait)
 
 
-async def ping_nation(client: httpx.AsyncClient, nation: str, password: str) -> None:
+def ping_nation(user_agent: str, nation: str, password: str) -> None:
     """Logs into a nation to prevent deletion.
 
     Args:
-        client: The HTTPX AsyncClient to use for the request.
+        user_agent: The User-Agent string to use for the request.
         nation: The name of the nation to log into.
         password: The password for the nation.
     """
-    params = {"nation": nation, "q": "ping"}
-    headers = {"X-Password": password}
+    query_string = urllib.parse.urlencode({"nation": nation, "q": "ping"})
+    url = f"https://www.nationstates.net/cgi-bin/api.cgi?{query_string}"
+    req = urllib.request.Request(
+        url,
+        headers={"User-Agent": user_agent, "X-Password": password},
+    )
 
     try:
-        response = await client.get(
-            "https://www.nationstates.net/cgi-bin/api.cgi",
-            params=params,
-            headers=headers,
-        )
-        response.raise_for_status()
-    except httpx.HTTPStatusError as err:
-        if err.response.status_code == 403:
+        with urllib.request.urlopen(req, timeout=15.0) as response:
+            rate_limit(response.headers)
+    except urllib.error.HTTPError as err:
+        if err.code == 403:
             print(f"Authentication failed for {nation} (Check password).")
         else:
-            print(f"Failed to ping {nation}.")
-    except httpx.RequestError:
-        print(f"Network error on nation {nation}.")
-    finally:
-        # Rate limit
-        await rate_limit(response.headers)
+            print(f"Failed to ping {nation}: HTTP {err.code}.")
+        rate_limit(err.headers)
+    except urllib.error.URLError as err:
+        print(f"Network error on nation {nation}: {err.reason}.")
 
 
-async def process_nations() -> int:
+def process_nations() -> int:
     """Loads environment variables and processes each nation.
 
     Returns:
@@ -85,32 +87,31 @@ async def process_nations() -> int:
         print("Error: MAIN_NATION environment variable not set.")
         return 1
 
-    user_agent = f"Autologin Github Action/1.0.0 (by: Sweeze; in use by {main_nation})"
+    user_agent = f"Autologin Github Action/1.1.0 (by: Sweeze; in use by {main_nation})"
 
-    async with httpx.AsyncClient(
-        headers={"User-Agent": user_agent}, timeout=15.0
-    ) as client:
-        # randomize order of nations
-        nations = nations_list.splitlines()
-        shuffle(nations)
-        for line in nations:
-            line = line.strip()
-            if not line:
-                continue
+    # randomize order of nations
+    nations = nations_list.splitlines()
+    shuffle(nations)
+    # main processing loop
+    for line in nations:
+        line = line.strip()
+        if not line:
+            continue
 
-            if "," in line:
-                nation, custom_pwd = line.split(",", 1)
-                await ping_nation(client, nation.strip(), custom_pwd.strip())
-            else:
-                await ping_nation(client, line, default_password)
+        if "," in line:
+            nation, custom_pwd = line.split(",", 1)
+            ping_nation(user_agent, nation.strip(), custom_pwd.strip())
+        else:
+            ping_nation(user_agent, line, default_password)
 
     return 0
 
 
 def main() -> None:
     """Main execution block."""
-    sys.exit(asyncio.run(process_nations()))
+    sys.exit(process_nations())
 
 
 if __name__ == "__main__":
     main()
+
