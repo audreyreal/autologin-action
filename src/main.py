@@ -64,6 +64,8 @@ def ping_nation(user_agent: str, nation: str, password: str) -> None:
         rate_limit(err.headers)
     except urllib.error.URLError as err:
         print(f"Network error on nation {nation}: {err.reason}.")
+    except TimeoutError:
+        print(f"Timeout error on nation {nation}.")
 
 
 def process_nations() -> int:
@@ -87,7 +89,7 @@ def process_nations() -> int:
         print("Error: MAIN_NATION environment variable not set.")
         return 1
 
-    user_agent = f"Autologin Github Action/1.1.0 (by: Sweeze; in use by {main_nation})"
+    user_agent = f"Autologin Github Action/1.1.1 (by: Sweeze; in use by {main_nation})"
 
     # randomize order of nations
     nations = nations_list.splitlines()
